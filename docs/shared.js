@@ -286,7 +286,7 @@ function Header(currentPage) {
     h('div', {className:'header-inner'},
       h('a', {className:'header-brand', href:'index.html'}, 'AtlasDelta', h('span',{},'//Revamped')),
       h('nav', {className:'nav-links', style:{display:window.innerWidth<640?'none':'flex'}},
-        h('a', {className:'nav-link, btn-primary'+(currentPage==='library'?' active':''), href:'library.html'}, 'Repositorio')
+        h('a', {className:'nav-link, btn-primary'+(currentPage==='library'?' active':''), href:'library.html'}, 'Biblioteca')
       ),
       h('div', {className:'header-right'},
         user
@@ -305,7 +305,7 @@ function WorkspaceHeader() {
     h('div', {className:'ws-header-inner'},
       h('a', {className:'ws-brand', href:'workspace.html'}, 'AtlasDelta', h('span',{style:{color:'#22d3ee'}}, ' · workspace')),
       h('a', {className:'btn btn-primary', href:'index.html'}, '← Inicio'),
-      h('a', {className:'btn btn-primary', href:'library.html'}, 'Repositorio'),
+      h('a', {className:'btn btn-primary', href:'library.html'}, 'Biblioteca'),
       h('a', {className:'btn btn-primary', href:'settings.html'}, '🤖 Copiloto'),
       h('div', {style:{marginLeft:'auto',display:'flex',alignItems:'center',gap:'16px',fontSize:'12px'}},
         user ? h('span', {style:{color:'#8a8fa8'}}, user.email + (isAdmin()?' · admin':'')) : null,
@@ -409,10 +409,12 @@ var ARTICLES = [];
 })();
 
 var CATEGORY_META = {
-  fisica:{label:"Física",description:"Mecánica, ondas, electromagnetismo, termodinámica, óptica.",tone:"primary"},
-  quimica:{label:"Química",description:"Estructura atómica, reacciones, equilibrio, cinética.",tone:"accent"},
-  matematica:{label:"Matemática",description:"Cálculo, álgebra lineal, EDO, Fourier, métodos numéricos.",tone:"success"},
-  ingenieria:{label:"Ingeniería",description:"Control, señales, mecánica de materiales, transferencia de calor.",tone:"warn"}
+  inmunoterapia:{label:"Inmunoterapia",description:"Terapias inmunitarias, células T y respuesta antitumoral.",tone:"primary"},
+  terapias_dirigidas:{label:"Terapias dirigidas",description:"Fármacos contra blancos moleculares y vías tumorales.",tone:"accent"},
+  biologia_tumoral:{label:"Biología tumoral",description:"Mecanismos celulares, genética y evolución tumoral.",tone:"success"},
+  ensayos_clinicos:{label:"Ensayos clínicos",description:"Diseño, resultados y evidencia de intervenciones.",tone:"warn"},
+  diagnostico:{label:"Diagnóstico",description:"Biomarcadores, detección temprana y clasificación.",tone:"primary"},
+  revision_sistemica:{label:"Revisión y evidencia",description:"Meta-análisis, guías y revisiones sistemáticas.",tone:"accent"}
 };
 var LEVEL_META = {
   introductorio:{label:"Introductorio"},
@@ -719,27 +721,6 @@ function createOrbitControls(dom, camera, target, opts) {
   };
 }
 
-// Textura de "flujo" (una franja brillante que se repite y se desplaza) para
-// animar las streamlines de temperatura del núcleo. También generada por
-// canvas, sin archivos externos.
-var _flowTexture = null;
-function getFlowTexture(THREE) {
-  if (_flowTexture) return _flowTexture;
-  var c = document.createElement('canvas'); c.width = 64; c.height = 8;
-  var ctx = c.getContext('2d');
-  var grad = ctx.createLinearGradient(0, 0, 64, 0);
-  grad.addColorStop(0, 'rgba(255,255,255,0)');
-  grad.addColorStop(0.16, 'rgba(255,255,255,0.95)');
-  grad.addColorStop(0.42, 'rgba(255,255,255,0)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = grad; ctx.fillRect(0, 0, 64, 8);
-  var tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 1);
-  _flowTexture = tex;
-  return tex;
-}
-
 // Textura de metal cepillado generada por canvas (nada de archivos externos).
 // Se cachea: todos los widgets 3D comparten la misma instancia.
 var _brushedMetalTexture = null;
@@ -1008,27 +989,49 @@ function buildTrent1000Scene(THREE) {
   function bladeAirfoilGeometry(chord, thick, span, washout) {
     var geo = new THREE.ExtrudeGeometry(airfoilShape(chord, thick), { depth: span, bevelEnabled: false, curveSegments: 6 });
     geo.rotateX(-Math.PI / 2); // el eje de extrusión (span) pasa a ser Y local: y=0 en el cubo (hub), y=span en la punta
-    geo.translate(-chord * 0.28, 0, 0); // pivotea cerca del cuarto de cuerda en vez del borde de ataque
-    if (washout) {
-      var pos = geo.attributes.position;
-      for (var vi = 0; vi < pos.count; vi++) {
-        var y = pos.getY(vi), frac = span > 0 ? y / span : 0;
-        var ang = washout * frac, ca = Math.cos(ang), sa = Math.sin(ang);
-        var x = pos.getX(vi), z = pos.getZ(vi);
-        pos.setXYZ(vi, x * ca - z * sa, y, x * sa + z * ca);
+    var pivotX = -chord * 0.28;
+    geo.translate(pivotX, 0, 0); // pivotea cerca del cuarto de cuerda en vez del borde de ataque
+    var pos = geo.attributes.position;
+    var rootBlendSpan = Math.max(0.0001, span * 0.30);
+    for (var vi = 0; vi < pos.count; vi++) {
+      var y = pos.getY(vi);
+      var x = pos.getX(vi), z = pos.getZ(vi);
+      // Refuerzo SOLO cerca de la raíz (primer 25% del span), sobre el borde
+      // de salida — da apoyo real contra el disco sin agrandar el álabe en
+      // toda su longitud (eso fue lo que antes hacía chocar rotor y estator
+      // entre sí). Se desvanece a cero antes de llegar a la punta.
+      if (x > pivotX) {
+        var rootFactor = Math.max(0, 1 - y / rootBlendSpan);
+        x = pivotX + (x - pivotX) * (1 + 0.7 * rootFactor);
       }
-      pos.needsUpdate = true;
+      if (washout) {
+        var frac = span > 0 ? y / span : 0;
+        var ang = washout * frac, ca = Math.cos(ang), sa = Math.sin(ang);
+        var xr = x, zr = z;
+        x = xr * ca - zr * sa; z = xr * sa + zr * ca;
+      }
+      pos.setXYZ(vi, x, y, z);
     }
+    pos.needsUpdate = true;
     geo.computeVertexNormals();
     return geo;
   }
   function lathePiece(pts, color, o) {
-    var vec = pts.map(function (p) { return new THREE.Vector2(p.r, p.x); });
-    var geo = new THREE.LatheGeometry(vec, 48);
-    var m = new THREE.Mesh(geo, mat(color, o));
-    m.rotation.z = -Math.PI / 2; // con esta rotación, p.x (posición axial) queda directo en el eje X global
-    group.add(m);
-    return m;
+    o = o || {};
+    function buildOne(ptsIn) {
+      var vec = ptsIn.map(function (p) { return new THREE.Vector2(Math.max(0.01, p.r), p.x); });
+      var geo = new THREE.LatheGeometry(vec, 48);
+      var m = new THREE.Mesh(geo, mat(color, o));
+      m.rotation.z = -Math.PI / 2; // con esta rotación, p.x (posición axial) queda directo en el eje X global
+      group.add(m);
+      return m;
+    }
+    var outer = buildOne(pts);
+    // Si se pide grosor, se agrega una segunda superficie hacia adentro —
+    // así al cortarla se ve una pared con espesor real, no una chapa de
+    // espesor cero "flotando" en el aire.
+    if (o.thickness) buildOne(pts.map(function (p) { return { r: p.r - o.thickness, x: p.x }; }));
+    return outer;
   }
   function bladeRing(count, stageX, hubR, tipR, chord, thickness, color, o) {
     o = o || {};
@@ -1058,8 +1061,8 @@ function buildTrent1000Scene(THREE) {
   function addStators(xs, hubs, tips, count, chord, thick, color, rotorTwist, rotorWashout) {
     for (var idx = 0; idx < xs.length - 1; idx++) {
       var x = (xs[idx] + xs[idx + 1]) / 2, hubR = (hubs[idx] + hubs[idx + 1]) / 2, tipR = (tips[idx] + tips[idx + 1]) / 2;
-      tipR = hubR + (tipR - hubR) * 1.3; // álabes guía 30% más largos hacia afuera
-      group.add(statorRing(count, x, hubR, tipR, chord, thick, color, rotorTwist, rotorWashout));
+      var extendedTipR = hubR + (tipR - hubR) * 1.10; // 10% más largos hacia afuera (15% seguía rozando la carcasa)
+      group.add(statorRing(count, x, hubR, extendedTipR, chord, thick, color, rotorTwist, rotorWashout));
     }
   }
   function hubDisk(stageX, r, width, color) {
@@ -1074,45 +1077,40 @@ function buildTrent1000Scene(THREE) {
     { r: 0.16, x: -0.25 }, { r: 0.62, x: -0.21 }, { r: 0.95, x: -0.10 }, { r: 1.045, x: 0.05 },
     { r: 1.05, x: 0.35 }, { r: 1.035, x: 0.85 }, { r: 1.0, x: 1.45 }, { r: 0.95, x: 1.85 }, { r: 0.90, x: 1.98 }
   ], 0xaab4c4, { roughness: 0.28, metalness: 0.55, clip: true });
-  var coreCasingPts = [
-    { r: 0.64, x: 0.17 }, { r: 0.60, x: 0.22 }, { r: 0.50, x: 0.55 }, { r: 0.455, x: 0.92 },
-    { r: 0.44, x: 1.00 }, { r: 0.355, x: 1.32 }, { r: 0.37, x: 1.38 }, { r: 0.38, x: 1.68 },
-    { r: 0.365, x: 1.73 }, { r: 0.42, x: 1.90 }, { r: 0.47, x: 2.10 }, { r: 0.60, x: 2.55 }, { r: 0.55, x: 2.62 }
-  ];
-  lathePiece(coreCasingPts, 0x5b6472, { roughness: 0.4, metalness: 0.5, clip: true });
-  // Segunda superficie, calada hacia adentro, para darle un espesor real a
-  // la carcasa del núcleo: antes era una sola chapa sin volumen y, al
-  // cortarla, quedaba "flotando" sin ningún borde sólido visible.
-  var CORE_CASING_THICKNESS = 0.035;
-  lathePiece(coreCasingPts.map(function (p) { return { r: Math.max(0.02, p.r - CORE_CASING_THICKNESS), x: p.x }; }),
-    0x4a5361, { roughness: 0.5, metalness: 0.45, clip: true });
+  lathePiece([
+    { r: 0.69, x: 0.17 }, { r: 0.65, x: 0.22 }, { r: 0.55, x: 0.55 }, { r: 0.505, x: 0.92 },
+    { r: 0.49, x: 1.00 }, { r: 0.40, x: 1.32 }, { r: 0.42, x: 1.38 }, { r: 0.43, x: 1.68 },
+    { r: 0.415, x: 1.73 }, { r: 0.47, x: 1.90 }, { r: 0.52, x: 2.10 }, { r: 0.65, x: 2.55 }, { r: 0.60, x: 2.62 }
+  ], 0x5b6472, { roughness: 0.4, metalness: 0.5, clip: true, thickness: 0.06 });
 
-  // El cono sigue abierto en la base (así no se ve tapado por dentro), pero
-  // ahora es más largo y su base entra bien adentro del disco del fan (en
-  // vez de terminar justo en el borde) para que no quede ningún hueco ni
-  // reborde visible entre el cono y el disco: se funden en un solo sólido.
-  var spinner = new THREE.Mesh(new THREE.ConeGeometry(FAN_R * 0.34, 0.57, 32, 1, true), mat(0xd8dee8, { metalness: 0.85, roughness: 0.2 }));
-  spinner.rotation.z = Math.PI / 2; spinner.position.x = -0.135;
-  group.add(spinner);
+  // Sin spinner: agrandarlo para "tapar" el buje (rondas anteriores) fue un
+  // error de diagnóstico — terminó siendo una pared sólida frente al inlet,
+  // que es justo lo contrario de realista. El buje del fan (fanDisk, más
+  // abajo) ya funciona como el centro rotante sin bloquear la vista hacia
+  // adentro del motor.
 
   // ── Eje LP: fan (20 álabes reales) + turbina de baja presión (6 etapas) ──
   var lpSpool = new THREE.Group();
-  var fanRing = bladeRing(20, 0, FAN_R * 0.26, FAN_R, 0.224, 0.02, 0xc7d2e0, { twist: 1.9, washout: 1.5, metalness: 0.85, roughness: 0.25 });
-  // Disco/adaptador más ancho y más grueso que el radio de raíz de los
-  // álabes (0.26) para que la superficie de soporte quede cubierta en vez
-  // de terminar justo en el borde de los álabes.
-  var fanDisk = hubDisk(0, FAN_R * 0.32, 0.16, 0xc7d2e0);
+  var fanRing = bladeRing(20, 0, FAN_R * 0.26, FAN_R, 0.16, 0.02, 0xc7d2e0, { twist: 0.85, washout: 0.45, metalness: 0.85, roughness: 0.25 });
+  // Domo redondeado en vez de disco plano: un disco mirando de frente a
+  // cámara es justo lo que se estaba leyendo como una "tapa"/pared. Con
+  // radio de curvatura no hay ninguna cara plana que bloquee la vista.
+  var fanDisk = new THREE.Mesh(
+    new THREE.SphereGeometry(FAN_R * 0.26, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.6),
+    mat(0xc7d2e0, { metalness: 0.8, roughness: 0.25 })
+  );
+  fanDisk.rotation.z = Math.PI / 2; fanDisk.position.x = 0;
   lpSpool.add(fanRing); lpSpool.add(fanDisk);
   var lptStages = [];
   var lptXs = [], lptHubs = [], lptTips = [];
   for (var i = 0; i < 6; i++) {
     var t = i / 5, x = lerp(1.98, 2.55, t);
     var tipR = lerp(FAN_R * 0.42, FAN_R * 0.57, t), hubR = lerp(FAN_R * 0.24, FAN_R * 0.30, t);
-    var ring = bladeRing(22, x, hubR, tipR, 0.098, 0.014, 0xb08a5a, { twist: -0.4, washout: 0.3, metalness: 0.6, roughness: 0.5, emissive: 0x552200, emissiveIntensity: 0.05 });
+    var ring = bladeRing(16, x, hubR, tipR, 0.07, 0.014, 0xb08a5a, { twist: -0.4, washout: 0.3, metalness: 0.6, roughness: 0.5, emissive: 0x552200, emissiveIntensity: 0.05 });
     lpSpool.add(ring); lpSpool.add(hubDisk(x, hubR, 0.045, 0x8a6b45));
     lptStages.push(ring); lptXs.push(x); lptHubs.push(hubR); lptTips.push(tipR);
   }
-  addStators(lptXs, lptHubs, lptTips, 20, 0.05, 0.011, 0x596273, -0.4, 0.3);
+  addStators(lptXs, lptHubs, lptTips, 16, 0.042, 0.011, 0x596273, -0.4, 0.3);
   var lpShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 2.75, 12), mat(0x9fb2c6, { metalness: 0.9, roughness: 0.25 }));
   lpShaft.rotation.z = Math.PI / 2; lpShaft.position.x = 1.35;
   lpSpool.add(lpShaft);
@@ -1125,12 +1123,12 @@ function buildTrent1000Scene(THREE) {
   for (var j = 0; j < 8; j++) {
     var t2 = j / 7, x2 = lerp(0.22, 0.92, t2);
     var tipR2 = lerp(FAN_R * 0.56, FAN_R * 0.43, t2), hubR2 = lerp(FAN_R * 0.18, FAN_R * 0.30, t2);
-    var ring2 = bladeRing(24, x2, hubR2, tipR2, 0.077, 0.012, 0x8fa3bd, { twist: 0.8, washout: 0.35, metalness: 0.8, roughness: 0.3 });
+    var ring2 = bladeRing(16, x2, hubR2, tipR2, 0.055, 0.012, 0x8fa3bd, { twist: 0.45, washout: 0.2, metalness: 0.8, roughness: 0.3 });
     ipSpool.add(ring2); ipSpool.add(hubDisk(x2, hubR2, 0.035, 0x6c7f99));
     ipcStages.push(ring2); ipcXs.push(x2); ipcHubs.push(hubR2); ipcTips.push(tipR2);
   }
-  addStators(ipcXs, ipcHubs, ipcTips, 22, 0.04, 0.009, 0x596273, 0.8, 0.35);
-  var iptRing = bladeRing(20, 1.9, FAN_R * 0.30, FAN_R * 0.39, 0.105, 0.015, 0xb08a5a, { twist: -0.4, washout: 0.25, metalness: 0.6, roughness: 0.5, emissive: 0x552200, emissiveIntensity: 0.08 });
+  addStators(ipcXs, ipcHubs, ipcTips, 16, 0.033, 0.009, 0x596273, 0.45, 0.2);
+  var iptRing = bladeRing(14, 1.9, FAN_R * 0.30, FAN_R * 0.39, 0.075, 0.015, 0xb08a5a, { twist: -0.4, washout: 0.25, metalness: 0.6, roughness: 0.5, emissive: 0x552200, emissiveIntensity: 0.08 });
   ipSpool.add(iptRing); ipSpool.add(hubDisk(1.9, FAN_R * 0.30, 0.05, 0x8a6b45));
   var ipShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.78, 12), mat(0x7d93ad, { metalness: 0.9, roughness: 0.25 }));
   ipShaft.rotation.z = Math.PI / 2; ipShaft.position.x = 1.01;
@@ -1144,12 +1142,12 @@ function buildTrent1000Scene(THREE) {
   for (var k = 0; k < 6; k++) {
     var t3 = k / 5, x3 = lerp(0.98, 1.35, t3);
     var tipR3 = lerp(FAN_R * 0.43, FAN_R * 0.32, t3), hubR3 = lerp(FAN_R * 0.30, FAN_R * 0.24, t3);
-    var ring3 = bladeRing(26, x3, hubR3, tipR3, 0.063, 0.01, 0x6f85a0, { twist: 0.8, washout: 0.3, metalness: 0.82, roughness: 0.28 });
+    var ring3 = bladeRing(16, x3, hubR3, tipR3, 0.045, 0.01, 0x6f85a0, { twist: 0.45, washout: 0.2, metalness: 0.82, roughness: 0.28 });
     hpSpool.add(ring3); hpSpool.add(hubDisk(x3, hubR3, 0.028, 0x556a85));
     hpcStages.push(ring3); hpcXs.push(x3); hpcHubs.push(hubR3); hpcTips.push(tipR3);
   }
-  addStators(hpcXs, hpcHubs, hpcTips, 24, 0.032, 0.007, 0x596273, 0.8, 0.3);
-  var hptRing = bladeRing(18, 1.73, FAN_R * 0.26, FAN_R * 0.33, 0.084, 0.013, 0xc99a5a, { twist: -0.4, washout: 0.22, metalness: 0.55, roughness: 0.5, emissive: 0x7a2a00, emissiveIntensity: 0.12 });
+  addStators(hpcXs, hpcHubs, hpcTips, 16, 0.027, 0.007, 0x596273, 0.45, 0.2);
+  var hptRing = bladeRing(14, 1.73, FAN_R * 0.26, FAN_R * 0.33, 0.06, 0.013, 0xc99a5a, { twist: -0.4, washout: 0.22, metalness: 0.55, roughness: 0.5, emissive: 0x7a2a00, emissiveIntensity: 0.12 });
   hpSpool.add(hptRing); hpSpool.add(hubDisk(1.73, FAN_R * 0.26, 0.045, 0x9a6b3a));
   var hpShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.85, 12), mat(0x5f7893, { metalness: 0.9, roughness: 0.25 }));
   hpShaft.rotation.z = Math.PI / 2; hpShaft.position.x = 1.33;
@@ -1159,14 +1157,16 @@ function buildTrent1000Scene(THREE) {
   // Streamlines del flujo del núcleo: celeste claro en la admisión, degradado
   // a celeste oscuro a medida que se comprime, salto directo a rojo justo en
   // la cámara de combustión (x=1.52, mitad del motor) y degradado a naranja
-  // fuerte hasta el escape. Reemplazan a la vieja "dona" de la cámara de
-  // combustión como representación visual de la temperatura del gas.
-  var COMBUSTOR_X = 1.52, FLOW_START_X = -0.35, FLOW_END_X = 3.05;
+  // fuerte hasta el escape. Son fijas (no animadas) y se ubican al azar
+  // (ángulo, radio y una leve deriva/ondulación propias de cada línea) para
+  // que no se vea ningún patrón ni simetría — no todas son paralelas ni
+  // están a la misma distancia del eje.
+  var COMBUSTOR_X = 1.52, FLOW_START_X = -0.05, FLOW_END_X = 2.9;
   function coreFlowRadius(x) {
     var pts = [
-      { x: 0.05, r: 0.60 }, { x: 0.22, r: 0.58 }, { x: 0.92, r: 0.45 }, { x: 0.98, r: 0.44 },
+      { x: FLOW_START_X, r: 0.64 }, { x: 0.05, r: 0.60 }, { x: 0.22, r: 0.58 }, { x: 0.92, r: 0.45 }, { x: 0.98, r: 0.44 },
       { x: 1.35, r: 0.32 }, { x: COMBUSTOR_X, r: 0.30 }, { x: 1.73, r: 0.32 }, { x: 1.9, r: 0.38 },
-      { x: 1.98, r: 0.41 }, { x: 2.55, r: 0.55 }, { x: FLOW_END_X, r: 0.50 }
+      { x: 1.98, r: 0.41 }, { x: 2.55, r: 0.55 }, { x: FLOW_END_X, r: 0.47 }
     ];
     for (var i = 0; i < pts.length - 1; i++) {
       if (x >= pts[i].x && x <= pts[i + 1].x) return lerp(pts[i].r, pts[i + 1].r, (x - pts[i].x) / (pts[i + 1].x - pts[i].x));
@@ -1181,25 +1181,26 @@ function buildTrent1000Scene(THREE) {
     else c.copy(flowRed).lerp(flowOrange, THREE.MathUtils.clamp((x - COMBUSTOR_X) / (FLOW_END_X - COMBUSTOR_X), 0, 1));
     return c;
   }
-  var flowTexture = getFlowTexture(THREE);
-  var streamlineMat = new THREE.MeshBasicMaterial({ vertexColors: true, map: flowTexture, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-  var streamlineMeshes = [];
-  var STREAM_SEGMENTS = 28;
-  // Más streamlines, cada una con ángulo y radio propios sacados al azar
-  // (sin ninguna grilla ni simetría alrededor del eje) y recorriendo toda
-  // la longitud del motor, de punta a punta.
-  var STREAM_COUNT = 42;
-  for (var streamIdx = 0; streamIdx < STREAM_COUNT; streamIdx++) {
-    var angle = Math.random() * Math.PI * 2;
-    var radiusScale = 0.35 + Math.random() * 0.6;
+  var streamlineMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  var STREAM_COUNT = 42, STREAM_SEGMENTS = 40;
+  for (var sn = 0; sn < STREAM_COUNT; sn++) {
+    var baseAngle = Math.random() * Math.PI * 2;
+    var radiusScale = 0.70 + Math.random() * 0.27; // se mantiene cerca de la punta del álabe, lejos del buje/eje
+    var angleDrift = (Math.random() - 0.5) * 0.7;
+    var jitterAmp = 0.03 + Math.random() * 0.06;
+    var jitterFreq = 1.5 + Math.random() * 3.5;
+    var jitterPhase = Math.random() * Math.PI * 2;
     var pts = [];
     for (var si = 0; si <= STREAM_SEGMENTS; si++) {
-      var x = lerp(FLOW_START_X, FLOW_END_X, si / STREAM_SEGMENTS);
-      var r = coreFlowRadius(x) * radiusScale;
-      pts.push(new THREE.Vector3(x, r * Math.cos(angle), r * Math.sin(angle)));
+      var frac = si / STREAM_SEGMENTS;
+      var x = lerp(FLOW_START_X, FLOW_END_X, frac);
+      var rBase = coreFlowRadius(x) * radiusScale;
+      var r = rBase * (1 + Math.sin(frac * jitterFreq * Math.PI * 2 + jitterPhase) * jitterAmp);
+      var a = baseAngle + angleDrift * frac;
+      pts.push(new THREE.Vector3(x, r * Math.cos(a), r * Math.sin(a)));
     }
     var curve = new THREE.CatmullRomCurve3(pts);
-    var geo = new THREE.TubeGeometry(curve, STREAM_SEGMENTS * 2, 0.006, 6, false);
+    var geo = new THREE.TubeGeometry(curve, STREAM_SEGMENTS, 0.005 + Math.random() * 0.003, 5, false);
     var posAttr = geo.attributes.position;
     var colors = new Float32Array(posAttr.count * 3);
     for (var vi = 0; vi < posAttr.count; vi++) {
@@ -1207,9 +1208,7 @@ function buildTrent1000Scene(THREE) {
       colors[vi * 3] = col.r; colors[vi * 3 + 1] = col.g; colors[vi * 3 + 2] = col.b;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    var streamMesh = new THREE.Mesh(geo, streamlineMat);
-    group.add(streamMesh);
-    streamlineMeshes.push(streamMesh);
+    group.add(new THREE.Mesh(geo, streamlineMat));
   }
 
   var flameLight = new THREE.PointLight(0xff8a3a, 0, FAN_R * 1.6, 2);
@@ -1258,8 +1257,6 @@ function buildTrent1000Scene(THREE) {
       lpSpool.rotation.x += dt * 1.0 * s;
       ipSpool.rotation.x += dt * 2.3 * s;
       hpSpool.rotation.x += dt * 3.6 * s;
-
-      // Las streamlines ahora quedan fijas (sin animación de flujo).
 
       var ignited = stepIdx >= 3;
       var flicker = 0.75 + 0.18 * Math.sin(elapsed * 9) + 0.09 * Math.sin(elapsed * 17.3) + 0.05 * Math.sin(elapsed * 31);

@@ -17,7 +17,7 @@ function LibraryArticle() {
     var ae = h('article',{className:'article-view',style:{minWidth:'0'}},
       h('nav',{className:'breadcrumb'},
         h('a',{className:'btn btn-ghost',href:'index.html'},'Inicio'),h('span',{},'/'),
-        h('a',{className:'btn btn-ghost',href:'library.html'},'Repositorio'),h('span',{},'/'),
+        h('a',{className:'btn btn-ghost',href:'library.html'},'Biblioteca'),h('span',{},'/'),
         h('a',{className:'btn btn-ghost',href:'library.html#'+article.category},meta.label)
       ),
       h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:'32px'}},
